@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Dodge The Blocks - Web Edition</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #12141a;
+    color: #d7dae0;
+    font-family: "Consolas", "Courier New", ui-monospace, monospace;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 14px;
+    min-height: 100%;
+    padding: 16px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: #5f6b7a;
+    text-transform: uppercase;
+  }
+  #stage {
+    position: relative;
+    width: min(800px, 96vw);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    background: #f5f5f5;
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px #2a2f3a, 0 18px 50px rgba(0, 0, 0, .65);
+    touch-action: none;
+  }
+
+  /* ---------- 触屏控件层 ---------- */
+  #touchLayer {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* 摇杆 */
+  #joyBase {
+    position: absolute;
+    left: 4%;
+    bottom: 5%;
+    width: clamp(96px, 24vw, 150px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: rgba(20, 26, 36, .26);
+    border: 2px solid rgba(255, 255, 255, .42);
+    box-shadow: inset 0 0 18px rgba(0, 0, 0, .25);
+    pointer-events: auto;
+    touch-action: none;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  #joyKnob {
+    width: 42%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .82);
+    border: 2px solid rgba(0, 82, 172, .7);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+    pointer-events: none;
+    will-change: transform;
+    transition: transform .04s linear;
+  }
+
+  /* 冲刺按钮 */
+  #dashBtn {
+    position: absolute;
+    right: 5%;
+    bottom: 6%;
+    width: clamp(74px, 17vw, 104px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: rgba(0, 121, 241, .26);
+    border: 2px solid rgba(0, 121, 241, .9);
+    color: #d3e9ff;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: clamp(11px, 2.6vw, 14px);
+    letter-spacing: 1px;
+    pointer-events: auto;
+    touch-action: none;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+  }
+  #dashBtn:active { background: rgba(0, 121, 241, .6); color: #fff; }
+
+  /* 暂停按钮 */
+  #pauseBtn {
+    position: absolute;
+    right: 3%;
+    top: 3%;
+    width: clamp(38px, 8vw, 46px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: rgba(20, 26, 36, .45);
+    border: 2px solid rgba(255, 255, 255, .45);
+    color: #e6eefb;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: clamp(11px, 2.4vw, 14px);
+    pointer-events: auto;
+    touch-action: none;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  #pauseBtn:active { background: rgba(20, 26, 36, .7); }
+
+  /* 继续按钮 */
+  #resumeBtn {
+    position: absolute;
+    left: 50%;
+    top: 58%;
+    transform: translate(-50%, -50%);
+    padding: 12px 26px;
+    border-radius: 999px;
+    background: rgba(0, 121, 241, .85);
+    border: 2px solid rgba(255, 255, 255, .55);
+    color: #fff;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: clamp(13px, 3vw, 16px);
+    letter-spacing: 1px;
+    pointer-events: auto;
+    touch-action: none;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  #resumeBtn:active { background: rgba(0, 121, 241, 1); }
+
+  /* 结束画面按钮组 */
+  #overControls {
+    position: absolute;
+    left: 50%;
+    bottom: 14%;
+    transform: translateX(-50%);
+    display: none;
+    gap: 16px;
+    pointer-events: auto;
+  }
+  #overControls button {
+    padding: 11px 22px;
+    border-radius: 999px;
+    background: rgba(20, 26, 36, .62);
+    border: 2px solid rgba(255, 255, 255, .5);
+    color: #eaf1fb;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: clamp(12px, 2.8vw, 15px);
+    letter-spacing: 1px;
+    touch-action: none;
+  }
+  #overControls button:active { background: rgba(20, 26, 36, .9); }
+
+  /* ---------- 底部工具条 ---------- */
+  #bar {
+    display: flex; align-items: center; gap: 16px;
+    flex-wrap: wrap; justify-content: center;
+    font-size: 13px; color: #7c8797;
+    text-align: center;
+  }
+  #modeBtn {
+    background: #1e2430;
+    border: 1px solid #34404f;
+    color: #9fb0c4;
+    font-family: inherit;
+    font-size: 13px;
+    padding: 7px 14px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  #modeBtn:hover { background: #28313f; border-color: #4a5a6e; color: #cfdcec; }
+  #modeBtn:active { transform: translateY(1px); }
+  kbd {
+    background: #1e2430;
+    border: 1px solid #34404f;
+    border-bottom-width: 2px;
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-family: inherit;
+    font-size: 12px;
+    color: #a9b8c9;
+  }
+  .desktop-only { display: inline; }
+  .touch-only   { display: none; }
+  body.touch .desktop-only { display: none; }
+  body.touch .touch-only   { display: inline; }
+</style>
+</head>
+<body>
+
+<h1>Dodge The Blocks · Web Edition</h1>
+
+<div id="stage">
+  <canvas id="game" width="800" height="600"></canvas>
+
+  <div id="touchLayer">
+    <div id="joyBase"><div id="joyKnob"></div></div>
+    <button id="dashBtn" type="button">DASH</button>
+    <button id="pauseBtn" type="button">II</button>
+    <button id="resumeBtn" type="button">▶ RESUME</button>
+    <div id="overControls">
+      <button id="restartBtn" type="button">RESTART</button>
+      <button id="menuBtn" type="button">MENU</button>
+    </div>
+  </div>
+</div>
+
+<div id="bar">
+  <button id="modeBtn" type="button" tabindex="-1">手感模式：改进</button>
+  <span class="desktop-only">
+    菜单 <kbd>↑</kbd><kbd>↓</kbd> 选择 · <kbd>Enter</kbd> 开始 ·
+    游戏 <kbd>方向键</kbd>/<kbd>WASD</kbd> 移动 · <kbd>空格</kbd> 冲刺 · <kbd>P</kbd> 暂停 ·
+    结束 <kbd>R</kbd> 重开 · <kbd>M</kbd> 菜单
+  </span>
+  <span class="touch-only">
+    点难度卡片选择 / 再点开始 · 左下摇杆移动 · 右下 DASH 冲刺
+  </span>
+</div>
+
+<script>
+"use strict";
+
+/* =========================================================================
+ * 0. 常量（与 Python 版完全一致）
+ * ========================================================================= */
+
+const WIDTH = 800, HEIGHT = 600;
+const MAX_DT = 0.05;
+
+const PLAYER_SPEED   = 300.0;
+const PLAYER_RADIUS  = 12.0;
+const PLAYER_MARGIN  = 12.0;
+const DASH_SPEED     = 800.0;
+const DASH_DURATION  = 0.3;
+const DASH_IFRAMES   = 0.15;
+
+const MAX_DASH_CAP      = 8;
+const DASH_CAP_INTERVAL = 15.0;
+const SPAWN_RAMP        = 0.125;
+
+const HOMING_ACCEL      = 120.0;
+const SPLIT_AGE         = 3.0;
+const SPLIT_MIN_SIZE    = 18.0;
+const SPLIT_CHILD_SPEED = 200.0;
+const TELEPORT_INTERVAL = 1.5;
+const CULL_MARGIN       = 150.0;
+
+const ENEMY_SPEED_MIN    = 150;
+const ENEMY_SPEED_SPREAD = 100;
+const ENEMY_SIZE_MIN     = 15;
+const ENEMY_SIZE_SPREAD  = 15;
+
+const ENEMY_NORMAL = 0, ENEMY_HOMING = 1, ENEMY_SPLIT = 2, ENEMY_TELEPORT = 3;
+
+/* ---- 颜色 ---- */
+const C = {
+  red:          "#e62937",
+  purple:       "#c87aff",
+  orange:       "#ffa100",
+  magenta:      "#e629ff",
+  bg:           "#f5f5f5",
+  vsBlue:       "#0052ac",
+  playerBright: "#0079f1",
+  playerDark:   "#0052ac",
+  hudGray:      "#505050",
+  legendGray:   "#646464",
+  green:        "#00e430",
+  barBg:        "#c8c8c8",
+  barFill:      "#ffbf66",
+  white:        "#ffffff",
+  dimWhite:     "#dcdcdc",
+  subTitle:     "#828282",
+  cardIdle:     "#c8c8c8",
+  cardIdleEdge: "#969696"
+};
+const ENEMY_COLORS = [C.red, C.purple, C.orange, C.magenta];
+
+/* ---- 难度表 ---- */
+const DIFFICULTIES = [
+  { name: "EASY",   initialDashes: 4, recharge: 3.0, dangerStart: -180, dangerCap: 180,
+    dangerGrowth: 12.0, spawnBase: 1.0,  speedGrowth: 3.0, accent: "#00e430",
+    blurb: "Slow enemies . 4 dashes . Small danger zone" },
+  { name: "NORMAL", initialDashes: 3, recharge: 5.0, dangerStart: -120, dangerCap: 250,
+    dangerGrowth: 12.0, spawnBase: 0.7,  speedGrowth: 6.0, accent: "#0079f1",
+    blurb: "Balanced challenge . 3 dashes . Recommended" },
+  { name: "HARD",   initialDashes: 2, recharge: 6.5, dangerStart: -80,  dangerCap: 320,
+    dangerGrowth: 20.0, spawnBase: 0.45, speedGrowth: 9.0, accent: "#e62937",
+    blurb: "Fast enemies . 2 dashes . Large danger zone" }
+];
+
+/* =========================================================================
+ * 1. 工具函数
+ * ========================================================================= */
+
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function mix(a, b, t) {
+  const A = hexToRgb(a), B = hexToRgb(b);
+  return "rgb(" +
+    Math.round(A[0] * (1 - t) + B[0] * t) + "," +
+    Math.round(A[1] * (1 - t) + B[1] * t) + "," +
+    Math.round(A[2] * (1 - t) + B[2] * t) + ")";
+}
+
+/* =========================================================================
+ * 2. 画布
+ * ========================================================================= */
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function drawText(text, size, color, x, y, anchor, bold) {
+  if (anchor === undefined) anchor = "topLeft";
+  if (bold === undefined) bold = true;
+  ctx.font = (bold ? "bold " : "") + size + 'px "Consolas","Courier New",monospace';
+  ctx.fillStyle = color;
+  if (anchor === "center") {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+  } else {
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+  }
+  ctx.fillText(text, x, y);
+}
+
+function canvasPoint(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * (WIDTH  / rect.width),
+    y: (e.clientY - rect.top)  * (HEIGHT / rect.height)
+  };
+}
+
+/* =========================================================================
+ * 3. 随机数（mulberry32，可复现）
+ * ========================================================================= */
+
+function makeRng(seed) {
+  let s = (seed >>> 0);
+  if (s === 0) s = 1;
+  return {
+    next() {
+      s = (s + 0x6D2B79F5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    },
+    randrange(n) { return Math.floor(this.next() * n); },
+    random() { return this.next(); }
+  };
+}
+
+/* =========================================================================
+ * 4. 游戏模型
+ * ========================================================================= */
+
+const state = {
+  mode: "menu",           // menu | playing | gameover
+  paused: false,
+  selected: 1,
+  faithful: false,
+  rng: makeRng(1),
+  seedLabel: 1,
+  diff: DIFFICULTIES[1],
+
+  px: 400, py: 300,
+  enemies: [],
+  elapsed: 0,
+  dashes: 3, maxDashes: 3,
+  rechargeTimer: 0,
+  dashTime: 0,
+  dashDir: [0, 0],
+  lastDir: [0, 0],
+  invuln: 0,
+  spawnTimer: 0,
+  dangerRadius: -120,
+  dead: false
+};
+
+function prepareRun(difficultyIndex) {
+  state.selected = difficultyIndex;
+  state.diff = DIFFICULTIES[difficultyIndex];
+
+  state.px = 400;
+  state.py = 300;
+  state.enemies = [];
+  state.elapsed = 0;
+  state.dashes = state.diff.initialDashes;
+  state.maxDashes = state.diff.initialDashes;
+  state.rechargeTimer = 0;
+  state.dashTime = 0;
+  state.dashDir = [0, 0];
+  state.lastDir = [0, 0];
+  state.invuln = 0;
+  state.spawnTimer = 0;
+  state.dangerRadius = state.diff.dangerStart;
+  state.dead = false;
+  state.paused = false;
+  state.mode = "playing";
+}
+
+function makeEnemy() {
+  const rng = state.rng;
+
+  // 尺寸 15..29
+  const size = rng.randrange(ENEMY_SIZE_SPREAD) + ENEMY_SIZE_MIN;
+
+  // 类型解锁
+  let kind = ENEMY_NORMAL;
+  const roll = rng.randrange(100);
+  if (roll <= 9 && state.elapsed > 30.0) kind = ENEMY_TELEPORT;
+  else if (roll <= 24 && state.elapsed > 15.0) kind = ENEMY_SPLIT;
+  else if (roll <= 44 && state.elapsed > 5.0) kind = ENEMY_HOMING;
+
+  const speed = ENEMY_SPEED_MIN
+    + rng.randrange(ENEMY_SPEED_SPREAD)
+    + state.diff.speedGrowth * state.elapsed;
+
+  const edge = rng.randrange(4);
+  let x, y, vx, vy;
+
+  if (edge === 0) {          // 左 → 右
+    x = -size; y = rng.randrange(HEIGHT); vx = speed; vy = 0;
+  } else if (edge === 1) {   // 右 → 左
+    x = WIDTH + size; y = rng.randrange(HEIGHT); vx = -speed; vy = 0;
+  } else if (edge === 2) {   // 上 → 下
+    x = rng.randrange(WIDTH); y = -size; vx = 0; vy = speed;
+  } else {                   // 下 → 上
+    x = rng.randrange(WIDTH); y = HEIGHT + size; vx = 0; vy = -speed;
+  }
+
+  return { x: x, y: y, vx: vx, vy: vy, size: size, kind: kind,
+           timer: TELEPORT_INTERVAL, age: 0 };
+}
+
+function touchesPlayer(e) {
+  const px = state.px, py = state.py;
+  const cx = Math.min(Math.max(px, e.x), e.x + e.size);
+  const cy = Math.min(Math.max(py, e.y), e.y + e.size);
+  const dx = px - cx, dy = py - cy;
+  return dx * dx + dy * dy < PLAYER_RADIUS * PLAYER_RADIUS;
+}
+
+function tick(dt, moveX, moveY, dashPressed) {
+  if (state.mode !== "playing" || dt <= 0.0) return;
+
+  const rng = state.rng;
+  const d = state.diff;
+
+  /* 1) 时间与冲刺容量 */
+  state.elapsed += dt;
+  state.maxDashes = Math.min(
+    MAX_DASH_CAP,
+    d.initialDashes + Math.floor(state.elapsed / DASH_CAP_INTERVAL)
+  );
+
+  /* 2) 冲刺点数恢复 */
+  if (state.dashes < state.maxDashes) {
+    state.rechargeTimer += dt;
+    if (state.rechargeTimer >= d.recharge) {
+      state.rechargeTimer = 0.0;
+      state.dashes += 1;
+    }
+  } else {
+    state.rechargeTimer = 0.0;
+  }
+
+  /* 3) 危险圈匀速生长 */
+  if (state.dangerRadius < d.dangerCap) {
+    state.dangerRadius = Math.min(d.dangerCap,
+                                 state.dangerRadius + d.dangerGrowth * dt);
+  }
+
+  /* 4) 冲刺与移动 */
+  if (state.faithful) {
+    // 原版：0.3s 内 300 → 800，方向跟随当帧输入，无无敌帧
+    if (dashPressed && state.dashes > 0 && state.dashTime <= 0.0) {
+      state.dashes -= 1;
+      state.dashTime = DASH_DURATION;
+    }
+    const speed = state.dashTime > 0.0 ? DASH_SPEED : PLAYER_SPEED;
+    state.px += moveX * speed * dt;
+    state.py += moveY * speed * dt;
+    state.dashTime = Math.max(0.0, state.dashTime - dt);
+  } else {
+    // 改进：方向锁存 + 0.15s 无敌；无方向输入不浪费点数
+    let dx = moveX, dy = moveY;
+
+    if (dx !== 0 || dy !== 0) state.lastDir = [dx, dy];
+
+    if (dashPressed && state.dashes > 0 && state.dashTime <= 0.0) {
+      let sx, sy;
+      if (dx !== 0 || dy !== 0) { sx = dx; sy = dy; }
+      else { sx = state.lastDir[0]; sy = state.lastDir[1]; }
+
+      if (sx !== 0 || sy !== 0) {
+        const len = Math.hypot(sx, sy);
+        sx /= len; sy /= len;
+
+        state.dashes -= 1;
+        state.dashTime = DASH_DURATION;
+        state.dashDir = [sx, sy];
+        state.invuln = Math.max(state.invuln, DASH_IFRAMES);
+      }
+    }
+
+    state.invuln = Math.max(0.0, state.invuln - dt);
+
+    if (state.dashTime > 0.0) {
+      state.px += state.dashDir[0] * DASH_SPEED * dt;
+      state.py += state.dashDir[1] * DASH_SPEED * dt;
+      state.dashTime = Math.max(0.0, state.dashTime - dt);
+    } else {
+      // 摇杆给的是模拟量（长度 ≤ 1），键盘给的是整数（对角长度 √2）
+      // 只在长度大于 1 时才归一化，这样两者手感一致
+      const len = Math.hypot(dx, dy);
+      if (len > 1.0) { dx /= len; dy /= len; }
+      state.px += dx * PLAYER_SPEED * dt;
+      state.py += dy * PLAYER_SPEED * dt;
+    }
+  }
+
+  // 玩家夹在 [12, 788] x [12, 588]
+  state.px = Math.min(Math.max(state.px, PLAYER_MARGIN), WIDTH  - PLAYER_MARGIN);
+  state.py = Math.min(Math.max(state.py, PLAYER_MARGIN), HEIGHT - PLAYER_MARGIN);
+
+  /* 5) 生成：间隔 = spawn_base / (1 + 0.125 t)，每帧最多一只 */
+  state.spawnTimer += dt;
+  const threshold = d.spawnBase / (1.0 + SPAWN_RAMP * state.elapsed);
+  const newborn = [];
+  if (state.spawnTimer >= threshold) {
+    state.spawnTimer = 0.0;
+    newborn.push(makeEnemy());
+  }
+
+  /* 6) 更新已有敌人（新敌人与子体本帧不更新） */
+  const survivors = [];
+  const spawnedThisFrame = [];
+  let hit = false;
+
+  for (let i = 0; i < state.enemies.length; i++) {
+    const e = state.enemies[i];
+    e.age += dt;
+
+    /* 6a) 类型专属逻辑 */
+    if (e.kind === ENEMY_HOMING) {
+      const dx = state.px - e.x;
+      const dy = state.py - e.y;
+      const dist2 = dx * dx + dy * dy;
+      if (dist2 > 0.0) {
+        const dist = Math.sqrt(dist2);
+        e.vx += (dx / dist) * HOMING_ACCEL * dt;
+        e.vy += (dy / dist) * HOMING_ACCEL * dt;
+      }
+    } else if (e.kind === ENEMY_TELEPORT) {
+      e.timer -= dt;
+      if (e.timer <= 0.0) {
+        e.timer = TELEPORT_INTERVAL;
+        e.x = rng.randrange(WIDTH);
+        e.y = rng.randrange(HEIGHT);
+      }
+    }
+
+    /* 6b) 位移 */
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+
+    /* 6c) 碰撞 */
+    if (touchesPlayer(e)) hit = true;
+
+    /* 6d) Split 炸裂 */
+    if (e.kind === ENEMY_SPLIT && e.age > SPLIT_AGE && e.size > SPLIT_MIN_SIZE) {
+      const childSize = e.size * 0.5;
+      for (let k = 0; k < 2; k++) {
+        const angle = rng.random() * Math.PI * 2;
+        spawnedThisFrame.push({
+          x: e.x, y: e.y,
+          vx: Math.cos(angle) * SPLIT_CHILD_SPEED,
+          vy: Math.sin(angle) * SPLIT_CHILD_SPEED,
+          size: childSize, kind: ENEMY_NORMAL, timer: 0.0, age: 0.0
+        });
+      }
+      e.size = 0.0;
+    }
+
+    survivors.push(e);
+  }
+
+  /* 7) 合并 + 越界剔除 */
+  const merged = survivors.concat(newborn, spawnedThisFrame);
+  state.enemies = merged.filter(function (e) {
+    return e.x >= -CULL_MARGIN && e.x <= WIDTH  + CULL_MARGIN &&
+           e.y >= -CULL_MARGIN && e.y <= HEIGHT + CULL_MARGIN &&
+           e.size > 0.0;
+  });
+
+  /* 8) 危险圈：半径 >0 后，圈内即死 */
+  if (state.dangerRadius > 0.0) {
+    const ddx = state.px - WIDTH  * 0.5;
+    const ddy = state.py - HEIGHT * 0.5;
+    if (ddx * ddx + ddy * ddy < state.dangerRadius * state.dangerRadius) hit = true;
+  }
+
+  /* 9) 死亡判定 */
+  if (hit && (state.faithful || state.invuln <= 0.0)) {
+    state.dead = true;
+    state.mode = "gameover";
+  }
+}
+
+/* =========================================================================
+ * 5. 渲染
+ * ========================================================================= */
+
+function drawMenu() {
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  drawText("DODGE THE BLOCKS", 46, C.vsBlue, 400, 100, "center");
+  drawText("A  2D  Survival  Game", 26, C.subTitle, 400, 150, "center");
+
+  for (let i = 0; i < DIFFICULTIES.length; i++) {
+    const d = DIFFICULTIES[i];
+    const x = 120, y = 230 + i * 80, w = 560, h = 68;
+
+    if (i === state.selected) {
+      ctx.fillStyle = mix(C.bg, d.accent, 0.25);
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = d.accent;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    } else {
+      ctx.fillStyle = C.cardIdle;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = C.cardIdleEdge;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    }
+
+    drawText(d.name, 30, d.accent, x + 20, y + 8);
+    drawText(d.blurb, 16, C.hudGray, x + 20, y + 42, "topLeft", false);
+  }
+
+  if (touchMode) {
+    drawText("TAP A CARD TO SELECT . TAP AGAIN TO START",
+             19, C.hudGray, 400, 508, "center");
+  } else {
+    drawText("UP / DOWN  to select    ENTER / SPACE  to start",
+             19, C.hudGray, 400, 508, "center");
+  }
+  drawText("In game:  ARROWS / WASD  move    SPACE  dash",
+           16, C.subTitle, 400, 548, "center");
+
+  drawText("Seed: " + state.seedLabel, 14, "#a0a0a0", 790, 590, "topLeft", false);
+}
+
+function drawWorld() {
+  const d = state.diff;
+
+  /* 危险圈 */
+  if (state.dangerRadius > 0.0) {
+    ctx.fillStyle = "rgba(230,41,55,0.25)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    const r = Math.max(1, Math.round(state.dangerRadius));
+    ctx.beginPath();
+    ctx.arc(WIDTH / 2, HEIGHT / 2, r, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(230,41,55,0.59)";
+    ctx.fill();
+    ctx.strokeStyle = C.red;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  /* 敌人 */
+  for (let i = 0; i < state.enemies.length; i++) {
+    const e = state.enemies[i];
+    const side = Math.max(1, Math.round(e.size));
+    ctx.fillStyle = ENEMY_COLORS[e.kind];
+    ctx.fillRect(Math.round(e.x), Math.round(e.y), side, side);
+  }
+
+  /* 玩家 */
+  const pcx = Math.round(state.px), pcy = Math.round(state.py);
+  ctx.beginPath();
+  ctx.arc(pcx, pcy, PLAYER_RADIUS, 0, Math.PI * 2);
+  ctx.fillStyle = C.playerBright;
+  ctx.fill();
+  ctx.strokeStyle = C.playerDark;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  /* 无敌帧提示（改进模式） */
+  if (!state.faithful && state.invuln > 0.0) {
+    ctx.beginPath();
+    ctx.arc(pcx, pcy, PLAYER_RADIUS + 4, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(0,121,241,0.55)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  /* HUD */
+  drawText("Mode: " + d.name, 24, d.accent, 10, 8);
+  drawText("Time: " + state.elapsed.toFixed(1) + " s", 22, C.hudGray, 10, 38, "topLeft", false);
+  drawText("Enemies: " + state.enemies.length, 22, C.hudGray, 10, 66, "topLeft", false);
+  drawText("Dash: " + state.dashes + " / " + state.maxDashes, 22, C.hudGray, 10, 94, "topLeft", false);
+
+  /* 冲刺回复条 */
+  const bx = 10, by = 124, bw = 120, bh = 8;
+  if (state.dashes >= state.maxDashes) {
+    ctx.fillStyle = C.green;
+    ctx.fillRect(bx, by, bw, bh);
+  } else {
+    ctx.fillStyle = C.barBg;
+    ctx.fillRect(bx, by, bw, bh);
+    const frac = Math.max(0.0, Math.min(1.0, state.rechargeTimer / d.recharge));
+    if (frac > 0) {
+      ctx.fillStyle = C.barFill;
+      ctx.fillRect(bx, by, Math.floor(bw * frac), bh);
+    }
+  }
+
+  drawText("Red=Normal  Purple=Homing  Orange=Split  Magenta=Teleport",
+           16, C.legendGray, 10, 576, "topLeft", false);
+}
+
+function drawGameOver() {
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  drawText("GAME OVER", 46, C.red, 400, 232, "center");
+  drawText("Mode: " + state.diff.name, 24, state.diff.accent, 400, 286, "center");
+  drawText("Survived: " + state.elapsed.toFixed(1) + " s", 24, C.white, 400, 320, "center");
+  drawText("Press R to Restart", 22, C.dimWhite, 400, 374, "center");
+  drawText("Press M for Menu", 22, C.dimWhite, 400, 406, "center");
+}
+
+function drawPause() {
+  ctx.fillStyle = "rgba(0,0,0,0.31)";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  drawText("PAUSED", 38, C.white, 400, 262, "center");
+  drawText("Press P to resume", 22, C.white, 400, 308, "center");
+}
+
+function render() {
+  if (state.mode === "menu") {
+    drawMenu();
+  } else {
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    drawWorld();
+
+    if (state.mode === "gameover") {
+      drawGameOver();
+    } else if (state.paused) {
+      drawPause();
+    }
+  }
+
+  syncTouchUI();
+}
+
+/* =========================================================================
+ * 6. 触屏控件
+ * ========================================================================= */
+
+const joyBase   = document.getElementById("joyBase");
+const joyKnob   = document.getElementById("joyKnob");
+const dashBtn   = document.getElementById("dashBtn");
+const pauseBtn  = document.getElementById("pauseBtn");
+const resumeBtn = document.getElementById("resumeBtn");
+const overControls = document.getElementById("overControls");
+const restartBtn = document.getElementById("restartBtn");
+const menuBtn    = document.getElementById("menuBtn");
+
+const joy = { active: false, pointerId: null, x: 0, y: 0 };
+
+let touchMode = ("ontouchstart" in window) || (navigator.maxTouchPoints || 0) > 0;
+
+/* ---- 摇杆 ---- */
+
+function updateJoyFromPointer(e) {
+  const rect = joyBase.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top  + rect.height / 2;
+  const maxR = rect.width / 2;
+
+  let dx = e.clientX - cx;
+  let dy = e.clientY - cy;
+
+  const len = Math.hypot(dx, dy);
+  if (len > maxR) {
+    const k = maxR / len;
+    dx *= k;
+    dy *= k;
+  }
+
+  joyKnob.style.transform = "translate(" + dx + "px," + dy + "px)";
+
+  const nx = dx / maxR;
+  const ny = dy / maxR;
+  const nlen = Math.hypot(nx, ny);
+
+  if (nlen < 0.18) {          // 死区
+    joy.x = 0; joy.y = 0;
+  } else {
+    joy.x = nx; joy.y = ny;
+  }
+}
+
+function resetJoy() {
+  joy.active = false;
+  joy.pointerId = null;
+  joy.x = 0; joy.y = 0;
+  joyKnob.style.transform = "translate(0px,0px)";
+}
+
+joyBase.addEventListener("pointerdown", function (e) {
+  if (joy.pointerId !== null) return;
+  e.preventDefault();
+  joy.pointerId = e.pointerId;
+  joy.active = true;
+  try { joyBase.setPointerCapture(e.pointerId); } catch (_) {}
+  updateJoyFromPointer(e);
+});
+
+joyBase.addEventListener("pointermove", function (e) {
+  if (e.pointerId !== joy.pointerId) return;
+  e.preventDefault();
+  updateJoyFromPointer(e);
+});
+
+function endJoy(e) {
+  if (e.pointerId !== joy.pointerId) return;
+  resetJoy();
+}
+
+joyBase.addEventListener("pointerup", endJoy);
+joyBase.addEventListener("pointercancel", endJoy);
+joyBase.addEventListener("lostpointercapture", function (e) {
+  if (e.pointerId === joy.pointerId) resetJoy();
+});
+
+/* ---- 冲刺按钮 ---- */
+
+dashBtn.addEventListener("pointerdown", function (e) {
+  e.preventDefault();
+  dashQueued = true;
+  dashBtn.classList.add("down");
+});
+dashBtn.addEventListener("pointerup", function () {
+  dashBtn.classList.remove("down");
+});
+dashBtn.addEventListener("pointercancel", function () {
+  dashBtn.classList.remove("down");
+});
+
+/* ---- 暂停 / 继续 ---- */
+
+pauseBtn.addEventListener("pointerdown", function (e) {
+  e.preventDefault();
+  if (state.mode === "playing") state.paused = true;
+});
+
+resumeBtn.addEventListener("pointerdown", function (e) {
+  e.preventDefault();
+  state.paused = false;
+});
+
+/* ---- 结束画面按钮 ---- */
+
+restartBtn.addEventListener("pointerdown", function (e) {
+  e.preventDefault();
+  prepareRun(state.selected);
+  dashQueued = false;
+});
+
+menuBtn.addEventListener("pointerdown", function (e) {
+  e.preventDefault();
+  state.mode = "menu";
+  state.paused = false;
+});
+
+/* ---- 菜单：点击卡片 ---- */
+
+canvas.addEventListener("pointerdown", function (e) {
+  if (state.mode !== "menu") return;
+
+  const p = canvasPoint(e);
+
+  for (let i = 0; i < DIFFICULTIES.length; i++) {
+    const y0 = 230 + i * 80;
+    const y1 = y0 + 68;
+
+    if (p.x >= 120 && p.x <= 680 && p.y >= y0 && p.y <= y1) {
+      e.preventDefault();
+
+      if (state.selected === i) {
+        // 已经选中 → 直接开始
+        prepareRun(i);
+        dashQueued = false;
+      } else {
+        // 首次点击 → 仅选中
+        state.selected = i;
+      }
+      return;
+    }
+  }
+});
+
+/* ---- 控件显隐 ---- */
+
+let lastUIKey = "";
+
+function syncTouchUI() {
+  if (!touchMode) return;
+
+  const key = state.mode + "|" + (state.paused ? "1" : "0");
+  if (key === lastUIKey) return;
+  lastUIKey = key;
+
+  const playing = (state.mode === "playing");
+  const paused  = state.paused;
+
+  const showStick = playing && !paused;
+
+  joyBase.style.display  = showStick ? "flex" : "none";
+  dashBtn.style.display  = showStick ? "flex" : "none";
+  pauseBtn.style.display = showStick ? "flex" : "none";
+
+  resumeBtn.style.display = (playing && paused) ? "flex" : "none";
+  overControls.style.display = (state.mode === "gameover") ? "flex" : "none";
+
+  if (!showStick) resetJoy();
+}
+
+/* ---- 首次触摸即进入触屏模式 ---- */
+
+window.addEventListener("pointerdown", function (e) {
+  if (e.pointerType === "touch" && !touchMode) {
+    touchMode = true;
+    document.body.classList.add("touch");
+    lastUIKey = "";
+    syncTouchUI();
+  }
+}, true);
+
+/* =========================================================================
+ * 7. 键盘输入
+ * ========================================================================= */
+
+const keys = Object.create(null);
+let dashQueued = false;
+
+function isDown(code) { return keys[code] === true; }
+
+window.addEventListener("keydown", function (e) {
+  const code = e.code;
+
+  if (code === "ArrowUp" || code === "ArrowDown" ||
+      code === "ArrowLeft" || code === "ArrowRight" ||
+      code === "Space") {
+    e.preventDefault();
+  }
+
+  if (e.repeat) return;   // 长按不重复触发菜单/冲刺
+
+  keys[code] = true;
+
+  /* ---- 菜单 ---- */
+  if (state.mode === "menu") {
+    if (code === "ArrowUp" || code === "KeyW") {
+      state.selected = (state.selected + DIFFICULTIES.length - 1) % DIFFICULTIES.length;
+    } else if (code === "ArrowDown" || code === "KeyS") {
+      state.selected = (state.selected + 1) % DIFFICULTIES.length;
+    } else if (code === "Enter" || code === "NumpadEnter" || code === "Space") {
+      prepareRun(state.selected);
+      dashQueued = false;
+    }
+    return;
+  }
+
+  /* ---- 游戏中 ---- */
+  if (state.mode === "playing") {
+    if (state.paused) {
+      if (code === "KeyP" || code === "Escape") state.paused = false;
+      return;
+    }
+    if (code === "Space") {
+      dashQueued = true;
+    } else if (code === "KeyP" || code === "Escape") {
+      state.paused = true;
+    }
+    return;
+  }
+
+  /* ---- 结束画面 ---- */
+  if (state.mode === "gameover") {
+    if (code === "KeyR") {
+      prepareRun(state.selected);
+      dashQueued = false;
+    } else if (code === "KeyM" || code === "Escape") {
+      state.mode = "menu";
+      state.paused = false;
+    }
+  }
+});
+
+window.addEventListener("keyup", function (e) {
+  keys[e.code] = false;
+});
+
+window.addEventListener("blur", function () {
+  for (const k in keys) keys[k] = false;
+  dashQueued = false;
+  resetJoy();
+  if (state.mode === "playing") state.paused = true;
+});
+
+/* =========================================================================
+ * 8. 主循环
+ * ========================================================================= */
+
+function update(dt) {
+  if (state.mode !== "playing" || state.paused) {
+    dashQueued = false;
+    return;
+  }
+
+  // 键盘
+  let moveX = (isDown("ArrowRight") || isDown("KeyD") ? 1 : 0)
+            - (isDown("ArrowLeft")  || isDown("KeyA") ? 1 : 0);
+  let moveY = (isDown("ArrowDown")  || isDown("KeyS") ? 1 : 0)
+            - (isDown("ArrowUp")    || isDown("KeyW") ? 1 : 0);
+
+  // 摇杆优先（模拟量）
+  if (joy.active) {
+    moveX = joy.x;
+    moveY = joy.y;
+  }
+
+  const dash = dashQueued;
+  dashQueued = false;
+
+  tick(dt, moveX, moveY, dash);
+}
+
+let lastT = 0;
+
+function loop(t) {
+  requestAnimationFrame(loop);
+
+  if (lastT === 0) lastT = t;
+  let dt = (t - lastT) / 1000;
+  lastT = t;
+
+  // 限制异常大的单帧（防切后台回来瞬移）
+  if (dt > MAX_DT) dt = MAX_DT;
+  if (dt < 0) dt = 0;
+
+  update(dt);
+  render();
+}
+
+/* =========================================================================
+ * 9. 启动
+ * ========================================================================= */
+
+(function init() {
+  const params = new URLSearchParams(location.search);
+
+  const seedParam = params.get("seed");
+  let seed = seedParam !== null
+    ? (parseInt(seedParam, 10) >>> 0)
+    : ((Math.random() * 4294967296) >>> 0);
+  if (!Number.isFinite(seed) || seed === 0) seed = 1;
+  state.rng = makeRng(seed);
+  state.seedLabel = seed;
+
+  if (params.get("faithful") === "1") state.faithful = true;
+
+  const diffParam = (params.get("difficulty") || "").toLowerCase();
+  const diffIndex = ["easy", "normal", "hard"].indexOf(diffParam);
+  state.selected = diffIndex >= 0 ? diffIndex : 1;
+  state.diff = DIFFICULTIES[state.selected];
+
+  if (touchMode) document.body.classList.add("touch");
+
+  const modeBtn = document.getElementById("modeBtn");
+  modeBtn.textContent = state.faithful
+    ? "手感模式：原版 (faithful)"
+    : "手感模式：改进";
+
+  modeBtn.addEventListener("click", function () {
+    state.faithful = !state.faithful;
+    modeBtn.textContent = state.faithful
+      ? "手感模式：原版 (faithful)"
+      : "手感模式：改进";
+    modeBtn.blur();
+  });
+
+  if (params.get("autostart") === "1") {
+    prepareRun(state.selected);
+  }
+
+  syncTouchUI();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
